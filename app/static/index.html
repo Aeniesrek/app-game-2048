@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>2048</title>
+<style>
+  :root {
+    --cell: min(19vw, 96px);
+    --gap: calc(var(--cell) * 0.13);
+    --board: calc(var(--cell) * 4 + var(--gap) * 5);
+    --bg: #faf8ef; --fg: #776e65; --board-bg: #bbada0; --cell-bg: #cdc1b4;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font-family: "Segoe UI", "Hiragino Sans", "Meiryo", sans-serif; }
+  main { width: var(--board); margin: 24px auto; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  h1 { font-size: calc(var(--cell) * 0.75); margin: 0; }
+  .scores { display: flex; gap: 6px; }
+  .box { background: var(--board-bg); color: #fff; border-radius: 6px; padding: 4px 12px; text-align: center; min-width: 64px; }
+  .box small { display: block; font-size: 11px; color: #eee4da; letter-spacing: .05em; }
+  .box b { font-size: 20px; }
+  .bar { display: flex; justify-content: space-between; align-items: center; margin: 12px 0; font-size: 14px; }
+  button { white-space: nowrap; background: #8f7a66; color: #f9f6f2; border: 0; border-radius: 6px; padding: 8px 14px; font-size: 15px; font-weight: bold; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+
+  #board { position: relative; width: var(--board); height: var(--board); background: var(--board-bg); border-radius: 8px; touch-action: none; user-select: none; }
+  .cell, .tile { position: absolute; width: var(--cell); height: var(--cell);
+    transform: translate(calc(var(--gap) + var(--c) * (var(--cell) + var(--gap))), calc(var(--gap) + var(--r) * (var(--cell) + var(--gap)))); }
+  .cell { background: var(--cell-bg); border-radius: 6px; }
+  .tile { transition: transform 100ms ease-in-out; z-index: 1; }
+  .tile.merged { z-index: 2; }
+  .inner { width: 100%; height: 100%; border-radius: 6px; display: flex; align-items: center; justify-content: center;
+    font-weight: bold; font-size: calc(var(--cell) * 0.45); background: #eee4da; color: #776e65; }
+  .tile.new .inner { animation: appear 200ms ease 100ms backwards; }
+  .tile.merged .inner { animation: pop 200ms ease 100ms backwards; }
+  @keyframes appear { from { transform: scale(0); } to { transform: scale(1); } }
+  @keyframes pop { 0% { transform: scale(0); } 50% { transform: scale(1.2); } 100% { transform: scale(1); } }
+  .v4 .inner { background: #ede0c8; }
+  .v8 .inner { background: #f2b179; color: #f9f6f2; }
+  .v16 .inner { background: #f59563; color: #f9f6f2; }
+  .v32 .inner { background: #f67c5f; color: #f9f6f2; }
+  .v64 .inner { background: #f65e3b; color: #f9f6f2; }
+  .v128 .inner { background: #edcf72; color: #f9f6f2; font-size: calc(var(--cell) * 0.38); }
+  .v256 .inner { background: #edcc61; color: #f9f6f2; font-size: calc(var(--cell) * 0.38); }
+  .v512 .inner { background: #edc850; color: #f9f6f2; font-size: calc(var(--cell) * 0.38); }
+  .v1024 .inner { background: #edc53f; color: #f9f6f2; font-size: calc(var(--cell) * 0.3); }
+  .v2048 .inner { background: #edc22e; color: #f9f6f2; font-size: calc(var(--cell) * 0.3); box-shadow: 0 0 20px 4px rgba(243, 215, 116, .5); }
+  .super .inner { background: #3c3a32; color: #f9f6f2; font-size: calc(var(--cell) * 0.26); }
+
+  #overlay { position: absolute; inset: 0; z-index: 10; border-radius: 8px; background: rgba(238, 228, 218, .78);
+    display: none; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
+  #overlay.show { display: flex; animation: fade 400ms ease; }
+  #overlay.win { background: rgba(237, 194, 46, .55); color: #f9f6f2; }
+  @keyframes fade { from { opacity: 0; } }
+  #overlay h2 { font-size: calc(var(--cell) * 0.5); margin: 0; }
+  #overlay form { display: flex; gap: 6px; }
+  #overlay input { width: 9em; padding: 8px; font-size: 15px; border: 2px solid #bbada0; border-radius: 6px; }
+  #overlay .row { display: flex; gap: 8px; }
+  #msg { min-height: 1.2em; font-size: 14px; }
+
+  section { margin-top: 24px; }
+  h2.rank { font-size: 18px; margin: 0 0 8px; }
+  ol { margin: 0; padding: 0; list-style: none; background: #eee4da; border-radius: 8px; }
+  ol li { display: grid; grid-template-columns: 2em 1fr auto auto; gap: 10px; padding: 8px 12px; border-bottom: 1px solid #e0d6cb; font-size: 15px; }
+  ol li:last-child { border-bottom: 0; }
+  ol li .tile-max { font-size: 12px; color: #a39689; align-self: center; }
+  ol li.empty { display: block; color: #a39689; }
+  footer { margin-top: 16px; font-size: 12px; color: #b0a497; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>2048</h1>
+    <div class="scores">
+      <div class="box"><small>SCORE</small><b id="score">0</b></div>
+      <div class="box"><small>BEST</small><b id="best">0</b></div>
+    </div>
+  </header>
+  <div class="bar">
+    <span>矢印キー / WASD / スワイプで操作。同じ数字をくっつけて <b>2048</b> を目指そう。</span>
+    <button id="new" type="button">New Game</button>
+  </div>
+
+  <div id="board">
+    <div id="cells"></div>
+    <div id="tiles"></div>
+    <div id="overlay">
+      <h2 id="ov-title"></h2>
+      <div id="ov-score"></div>
+      <form id="submit">
+        <input id="name" maxlength="12" placeholder="なまえ" autocomplete="nickname" required>
+        <button type="submit" id="send">スコア登録</button>
+      </form>
+      <div id="msg"></div>
+      <div class="row">
+        <button type="button" id="keep">つづける</button>
+        <button type="button" id="retry">もう一度</button>
+      </div>
+    </div>
+  </div>
+
+  <section>
+    <h2 class="rank">🏆 ランキング</h2>
+    <ol id="ranking"><li class="empty">読み込み中…</li></ol>
+  </section>
+  <footer id="ver"></footer>
+</main>
+
+<script>
+"use strict";
+const SIZE = 4;
+const WIN_VALUE = 2048;
+const MOVE_MS = 100; // .tile の transition と揃える
+const VECTORS = { up: [-1, 0], down: [1, 0], left: [0, -1], right: [0, 1] };
+const KEYS = {
+  ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
+  w: "up", s: "down", a: "left", d: "right", W: "up", S: "down", A: "left", D: "right",
+};
+const $ = (id) => document.getElementById(id);
+
+let grid, score, best, over, won, keepPlaying, submittedScore, nextId = 1;
+const els = new Map(); // タイル id → DOM 要素
+
+// ---- 盤面の背景セル ----
+for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
+  const cell = document.createElement("div");
+  cell.className = "cell";
+  cell.style.setProperty("--r", r); cell.style.setProperty("--c", c);
+  $("cells").appendChild(cell);
+}
+
+best = Number(localStorage.getItem("2048-best") || 0);
+$("name").value = localStorage.getItem("2048-name") || "";
+
+function newGame() {
+  grid = Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
+  score = 0; over = false; won = false; keepPlaying = false; submittedScore = 0;
+  els.forEach((el) => el.remove()); els.clear();
+  addRandomTile(); addRandomTile();
+  hideOverlay();
+  render([]);
+}
+
+function inBounds(r, c) { return r >= 0 && r < SIZE && c >= 0 && c < SIZE; }
+
+function tiles() { return grid.flat().filter(Boolean); }
+
+function addRandomTile() {
+  const empty = [];
+  for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) if (!grid[r][c]) empty.push([r, c]);
+  if (!empty.length) return;
+  const [r, c] = empty[Math.floor(Math.random() * empty.length)];
+  grid[r][c] = { id: nextId++, v: Math.random() < 0.9 ? 2 : 4, r, c, kind: "new" };
+}
+
+// 1手分の移動。進行方向の奥にあるタイルから順に動かし、同じ数字は1手につき1回だけ合体させる。
+function move(dir) {
+  if (over || (won && !keepPlaying)) return;
+  const [dr, dc] = VECTORS[dir];
+  const rows = [...Array(SIZE).keys()], cols = [...Array(SIZE).keys()];
+  if (dr === 1) rows.reverse();
+  if (dc === 1) cols.reverse();
+  tiles().forEach((t) => { t.kind = ""; });
+
+  const removed = [];
+  let moved = false;
+  for (const r of rows) for (const c of cols) {
+    const t = grid[r][c];
+    if (!t) continue;
+    let nr = r, nc = c;
+    while (inBounds(nr + dr, nc + dc) && !grid[nr + dr][nc + dc]) { nr += dr; nc += dc; }
+    const next = inBounds(nr + dr, nc + dc) ? grid[nr + dr][nc + dc] : null;
+    if (next && next.v === t.v && next.kind !== "merged") {
+      const merged = { id: nextId++, v: t.v * 2, r: next.r, c: next.c, kind: "merged" };
+      grid[r][c] = null;
+      grid[next.r][next.c] = merged;
+      t.r = next.r; t.c = next.c; // 合体元は合体先まで滑らせてから消す
+      removed.push(t, next);
+      score += merged.v;
+      if (merged.v === WIN_VALUE && !won) won = true;
+      moved = true;
+    } else if (nr !== r || nc !== c) {
+      grid[r][c] = null; grid[nr][nc] = t; t.r = nr; t.c = nc;
+      moved = true;
+    }
+  }
+  if (!moved) return;
+  addRandomTile();
+  render(removed);
+
+  if (won && !keepPlaying) showOverlay("win");
+  else if (!canMove()) { over = true; showOverlay("over"); }
+}
+
+function canMove() {
+  for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
+    const t = grid[r][c];
+    if (!t) return true;
+    if (c + 1 < SIZE && grid[r][c + 1]?.v === t.v) return true;
+    if (r + 1 < SIZE && grid[r + 1][c]?.v === t.v) return true;
+  }
+  return false;
+}
+
+function maxTile() { return Math.max(...tiles().map((t) => t.v)); }
+
+function place(el, t) { el.style.setProperty("--r", t.r); el.style.setProperty("--c", t.c); }
+
+function render(removed) {
+  for (const t of removed) {
+    const el = els.get(t.id);
+    if (!el) continue;
+    place(el, t);
+    els.delete(t.id);
+    setTimeout(() => el.remove(), MOVE_MS);
+  }
+  for (const t of tiles()) {
+    let el = els.get(t.id);
+    if (!el) {
+      el = document.createElement("div");
+      el.innerHTML = '<div class="inner"></div>';
+      el.firstChild.textContent = t.v;
+      el.className = `tile v${t.v}${t.v > WIN_VALUE ? " super" : ""} ${t.kind}`;
+      els.set(t.id, el);
+      $("tiles").appendChild(el);
+    }
+    place(el, t);
+  }
+  if (score > best) { best = score; localStorage.setItem("2048-best", best); }
+  $("score").textContent = score;
+  $("best").textContent = best;
+}
+
+// ---- オーバーレイ（クリア／ゲームオーバー） ----
+function showOverlay(type) {
+  const ov = $("overlay");
+  ov.className = `show ${type === "win" ? "win" : ""}`;
+  $("ov-title").textContent = type === "win" ? "🎉 2048 達成！" : "ゲームオーバー";
+  $("ov-score").textContent = `スコア ${score}（最大タイル ${maxTile()}）`;
+  $("keep").style.display = type === "win" ? "" : "none";
+  $("submit").style.display = score > submittedScore ? "" : "none"; // 登録済みのスコアから伸びていれば再登録できる
+  $("msg").textContent = "";
+  if (score > submittedScore) setTimeout(() => $("name").focus(), 50);
+}
+
+function hideOverlay() { $("overlay").className = ""; }
+
+$("submit").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = $("name").value.trim();
+  if (!name) return;
+  $("send").disabled = true;
+  $("msg").textContent = "送信中…";
+  try {
+    const res = await fetch("/api/scores", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, score, max_tile: maxTile() }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    localStorage.setItem("2048-name", name);
+    submittedScore = score;
+    $("submit").style.display = "none";
+    $("msg").textContent = "✅ 登録しました";
+    loadRanking();
+  } catch (err) {
+    $("msg").textContent = `登録できませんでした（${err.message}）`;
+  } finally {
+    $("send").disabled = false;
+  }
+});
+
+$("keep").addEventListener("click", () => { keepPlaying = true; hideOverlay(); });
+$("retry").addEventListener("click", newGame);
+$("new").addEventListener("click", newGame);
+
+// ---- 入力（キーボード・スワイプ） ----
+document.addEventListener("keydown", (e) => {
+  if (e.target instanceof HTMLInputElement) return; // 名前入力中は操作しない
+  const dir = KEYS[e.key];
+  if (!dir) return;
+  e.preventDefault();
+  move(dir);
+});
+
+let touchStart = null;
+$("board").addEventListener("touchstart", (e) => {
+  if (e.touches.length === 1) touchStart = [e.touches[0].clientX, e.touches[0].clientY];
+}, { passive: true });
+$("board").addEventListener("touchend", (e) => {
+  if (!touchStart) return;
+  const dx = e.changedTouches[0].clientX - touchStart[0];
+  const dy = e.changedTouches[0].clientY - touchStart[1];
+  touchStart = null;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 30) return;
+  move(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up"));
+});
+
+// ---- ランキング ----
+async function loadRanking() {
+  const list = $("ranking");
+  try {
+    const res = await fetch("/api/scores?limit=10");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rows = await res.json();
+    list.replaceChildren();
+    if (!rows.length) {
+      const li = document.createElement("li");
+      li.className = "empty"; li.textContent = "まだ記録がありません。最初の1人になろう！";
+      list.appendChild(li);
+    }
+    rows.forEach((s, i) => {
+      const li = document.createElement("li");
+      for (const [cls, text] of [["", ["🥇", "🥈", "🥉"][i] || `${i + 1}`], ["", s.name], ["tile-max", `max ${s.max_tile}`], ["", s.score]]) {
+        const span = document.createElement("span");
+        if (cls) span.className = cls;
+        span.textContent = text; // 名前は textContent で入れる（HTML として解釈させない）
+        li.appendChild(span);
+      }
+      list.appendChild(li);
+    });
+  } catch (err) {
+    list.innerHTML = '<li class="empty"></li>';
+    list.firstChild.textContent = `ランキングを取得できませんでした（${err.message}）`;
+  }
+}
+
+fetch("/health").then((r) => r.json()).then((h) => { $("ver").textContent = `${h.app} / ${h.version}`; }).catch(() => {});
+newGame();
+loadRanking();
+</script>
+</body>
+</html>
