@@ -5,7 +5,6 @@
 - ゲームの処理はすべてブラウザ側（`app/static/index.html`・素の JavaScript）
 - サーバー（FastAPI）は `GET /api/scores`（上位10件・0点は除外）と `POST /api/scores`（`name`・`score`・`max_tile`）だけを提供する
 - スコアはクライアントの自己申告で、改ざん対策はしていない（練習用アプリのため）
-- 現在は app-hosting-kit の v1 タグ作成前のため、`develop` を参照している
 
 ## 構成
 
